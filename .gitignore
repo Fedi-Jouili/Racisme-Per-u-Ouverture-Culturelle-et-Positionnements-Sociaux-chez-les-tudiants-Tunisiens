@@ -1,0 +1,15 @@
+# Intermediary LaTeX files
+*.aux
+*.toc
+*.log
+*.out
+*.tex
+
+# R specific
+.Rhistory
+.RData
+.Ruserdata
+
+# Other generated or unnecessary files
+*_files/
+*.synctex.gz

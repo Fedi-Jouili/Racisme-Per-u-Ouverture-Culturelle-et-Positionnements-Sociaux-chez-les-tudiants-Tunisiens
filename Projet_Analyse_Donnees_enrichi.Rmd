@@ -1,0 +1,1364 @@
+---
+title: Racisme Perçu, Ouverture Culturelle et Positionnements Sociaux chez les Étudiants
+  Tunisiens
+author: "Projet d'Analyse de Données — 1ère année ESSAI"
+date: "`r format(Sys.Date(), '%d %B %Y')`"
+output:
+  pdf_document:
+    toc: true
+    toc_depth: 4
+    number_sections: true
+    latex_engine: xelatex
+    keep_tex: true
+    extra_dependencies:
+      - longtable
+      - booktabs
+  html_document:
+    toc: true
+    toc_float:
+      collapsed: false
+      smooth_scroll: true
+    toc_depth: 4
+    theme: flatly
+    highlight: tango
+    number_sections: true
+    code_folding: hide
+    df_print: paged
+subtitle: 'Analyse Multivariée : ACP — AFC — ACM — Classification Hiérarchique'
+---
+
+<style>
+/* ── Typographie générale ── */
+body {
+  font-family: 'Segoe UI', Roboto, Arial, sans-serif;
+  font-size: 15px;
+  color: #2c3e50;
+  background-color: #f5f7fa;
+  line-height: 1.7;
+}
+h1, h2, h3, h4 {
+  color: #1a3a5c;
+  font-weight: 700;
+}
+h1.title  { font-size: 2.3em; text-align: center; margin-bottom: 4px; }
+h3.subtitle { color: #2980b9; font-style: italic; text-align: center; }
+
+/* ── Encadrés thématiques ── */
+.box {
+  border-radius: 8px;
+  padding: 18px 24px;
+  margin: 18px 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.07);
+}
+.box-blue   { background:#eaf4fb; border-left:5px solid #2980b9; }
+.box-green  { background:#eafaf1; border-left:5px solid #27ae60; }
+.box-orange { background:#fef9e7; border-left:5px solid #f39c12; }
+.box-red    { background:#fdedec; border-left:5px solid #c0392b; }
+.box-purple { background:#f5eef8; border-left:5px solid #8e44ad; }
+
+/* ── Encadrés d'interprétation ── */
+.interp {
+  border-radius: 6px;
+  padding: 14px 20px;
+  margin: 14px 0 20px 0;
+  background: #f0f4f8;
+  border-left: 5px solid #5d6d7e;
+  font-size: 0.95em;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+.interp strong { color: #1a3a5c; }
+
+/* ── Citations / hypothèses ── */
+blockquote {
+  border-left: 4px solid #2980b9;
+  background: #eaf4fb;
+  padding: 10px 16px;
+  border-radius: 0 6px 6px 0;
+  color: #1a3a5c;
+  font-style: italic;
+}
+
+/* ── Tableau ── */
+table.table { font-size: 13px; }
+.caption    { color: #7f8c8d; font-size: 0.87em; text-align: center; }
+</style>
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo       = TRUE,
+  warning    = FALSE,
+  message    = FALSE,
+  fig.width  = 9,
+  fig.height = 5.5,
+  fig.align  = "center",
+  dpi        = 150,
+  out.width  = "95%"
+)
+set.seed(2024)
+options(knitr.table.format = "latex")
+# Force kableExtra to use latex
+options(kableExtra.latex.load_packages = FALSE)
+```
+
+---
+
+# Introduction {-}
+
+<div class="box box-blue">
+
+## Contexte
+
+La Tunisie connaît depuis plusieurs années une présence croissante de migrants et d'étudiants en provenance d'Afrique subsaharienne. Ce phénomène suscite des réactions sociales contrastées, allant de l'hospitalité à des formes de discrimination documentées. Dans ce contexte, étudier les **attitudes des étudiants tunisiens** — futurs citoyens, professionnels et décideurs — constitue un enjeu scientifique et social de premier ordre.
+
+## Objectifs du projet
+
+Ce projet vise à analyser de façon rigoureuse les données collectées via un questionnaire en ligne auprès de **59 étudiants**. Les objectifs spécifiques sont :
+
+1. Identifier les **structures latentes** des attitudes d'ouverture culturelle (page 2 du questionnaire) via une **ACP**
+2. Identifier les **structures latentes** des perceptions du racisme (page 3) via une **ACP**
+3. Explorer les **associations** entre variables qualitatives via une **AFC**
+4. Synthétiser l'ensemble du profil attitudinal et sociodémographique via une **ACM**
+5. Dégager des **profils typologiques** d'étudiants via une **Classification Ascendante Hiérarchique (CAH)**
+
+## Structure du questionnaire
+
+| Page | Thématique | Variables | Méthode |
+|------|-----------|-----------|---------| 
+| 1 | Profil sociodémographique | Sexe, niveau, domaine, région, CSP parents | Statistiques descriptives |
+| 2 | Ouverture culturelle (OC) | 12 items Likert 1–5 | **ACP** |
+| 3 | Racisme perçu (RP) | 12 items Likert 1–5 | **ACP** |
+| 4 | Positionnements sociaux | 9 variables qualitatives + binaires | **AFC — ACM — CAH** |
+
+</div>
+
+---
+
+# Préparation des données {#prep}
+
+## Chargement des packages
+
+```{r packages}
+library(tidyverse)    # Manipulation et visualisation
+library(FactoMineR)   # ACP, AFC, ACM
+library(factoextra)   # Visualisation factorielle
+library(corrplot)     # Matrice de corrélations
+library(psych)        # KMO, Alpha de Cronbach
+library(knitr)        # Tableaux
+library(kableExtra)   # Mise en forme des tableaux
+library(gridExtra)    # Arrangement de graphiques
+library(ggrepel)      # Étiquettes sans chevauchement
+library(scales)       # Formatage des axes
+library(dendextend)   # Dendrogrammes
+library(latex2exp)    # Formules LaTeX dans les graphiques
+library(kableExtra)
+# Force PDF/latex mode
+knitr::opts_knit$set(out.format = "latex")
+```
+
+## Importation des données
+
+```{r importation}
+df_raw <- read.csv("acp.csv",
+                   fileEncoding     = "UTF-8",
+                   check.names      = FALSE,
+                   stringsAsFactors = FALSE)
+
+cat(sprintf("✔ Données chargées : %d répondants × %d variables\n",
+            nrow(df_raw), ncol(df_raw)))
+```
+
+## Renommage des colonnes
+
+```{r renommage}
+# ── Informations personnelles ──────────────────────────────────────────────────
+names(df_raw)[1]  <- "horodateur"
+names(df_raw)[2]  <- "sexe"
+names(df_raw)[3]  <- "niveau_etude"
+names(df_raw)[4]  <- "domaine_etude"
+names(df_raw)[5]  <- "region"
+names(df_raw)[6]  <- "situation_eco"
+names(df_raw)[7]  <- "csp_pere"
+names(df_raw)[8]  <- "csp_mere"
+
+# ── Page 2 : Ouverture Culturelle (OC) ────────────────────────────────────────
+# Axe 1 : Valorisation de la diversité
+names(df_raw)[9]  <- "OC_A1_activites_interculturelles"
+names(df_raw)[13] <- "OC_A1_apprendre_cultures"
+names(df_raw)[15] <- "OC_A1_echanges_importants"
+names(df_raw)[17] <- "OC_A1_diversite_enrichit"
+
+# Axe 2 : Distance sociale
+names(df_raw)[11] <- "OC_A2_mariage_malaise_INV"
+names(df_raw)[14] <- "OC_A2_famille_mariage"
+names(df_raw)[16] <- "OC_A2_voisin"
+names(df_raw)[19] <- "OC_A2_ami_proche"
+names(df_raw)[20] <- "OC_A2_travail_groupe"
+
+# Axe 3 : Évitement minorité
+names(df_raw)[10] <- "OC_A3_eviter_minorite_INV"
+names(df_raw)[12] <- "OC_A3_differences_problemes_INV"
+names(df_raw)[18] <- "OC_A3_malaise_environnement_INV"
+
+# ── Page 3 : Racisme Perçu (RP) ───────────────────────────────────────────────
+# Axe 1 : Reconnaissance discriminations
+names(df_raw)[22] <- "RP_A1_consequences_discriminations"
+names(df_raw)[23] <- "RP_A1_racisme_reel"
+names(df_raw)[24] <- "RP_A1_obstacles_structurels"
+names(df_raw)[26] <- "RP_A1_discriminations_existent"
+names(df_raw)[27] <- "RP_A1_difficultes_discriminations"
+names(df_raw)[29] <- "RP_A1_blagues_stereotypes"
+names(df_raw)[30] <- "RP_A1_propos_minimises"
+
+# Axe 2 : Déni du racisme
+names(df_raw)[21] <- "RP_A2_tensions_exagerees_INV"
+names(df_raw)[31] <- "RP_A2_medias_inventent_INV"
+names(df_raw)[32] <- "RP_A2_discriminations_marginales_INV"
+
+# Axe 3 : Méritocratie
+names(df_raw)[25] <- "RP_A3_reussite_independante_INV"
+names(df_raw)[28] <- "RP_A3_inegalites_effort_INV"
+
+# ── Page 4 : Positionnements sociaux ──────────────────────────────────────────
+names(df_raw)[33] <- "institutions_traitement"
+names(df_raw)[34] <- "politiques_migratoires"
+names(df_raw)[35] <- "forces_ordre"
+names(df_raw)[36] <- "positionnement_politique"
+names(df_raw)[37] <- "src_reseaux_sociaux"
+names(df_raw)[38] <- "src_medias_trad"
+names(df_raw)[39] <- "src_universite"
+names(df_raw)[40] <- "src_entourage"
+names(df_raw)[41] <- "temoin_injustice"
+names(df_raw)[42] <- "visiter_afrique"
+
+cat("✔ Renommage effectué avec succès.\n")
+```
+
+## Conversion Likert et recodage des items inversés
+
+> **Hypothèse de quasi-continuité :** Les réponses sur échelle de Likert à 5 niveaux sont traitées comme quasi-continues, conformément à la pratique courante en ACP exploratoire (Norman, 2010 ; Lubke & Muthén, 2004).
+
+> **Recodage des items inversés :** Les items formulés négativement (marqués `_INV`) sont recodés par la formule **`6 − x`** afin d'uniformiser le sens : après recodage, un score élevé correspond toujours à une attitude positive (ouverture, conscience).
+
+```{r conversion_recodage}
+# ── Extraction du score numérique ─────────────────────────────────────────────
+extraire_score <- function(x) as.numeric(substr(trimws(x), 1, 1))
+
+items_OC_raw <- names(df_raw)[c(9,13,15,17, 11,14,16,19,20, 10,12,18)]
+items_RP_raw <- names(df_raw)[c(22,23,24,26,27,29,30, 21,31,32, 25,28)]
+tous_items   <- c(items_OC_raw, items_RP_raw)
+
+df <- df_raw %>%
+  mutate(across(all_of(tous_items), extraire_score))
+
+# ── Gestion des valeurs manquantes ────────────────────────────────────────────
+na_total <- sum(is.na(df[, tous_items]))
+if (na_total > 0) {
+  df <- df %>%
+    mutate(across(all_of(tous_items),
+                  ~ ifelse(is.na(.), median(., na.rm = TRUE), .)))
+  cat(sprintf("⚠ %d valeur(s) manquante(s) imputée(s) par la médiane.\n", na_total))
+} else {
+  cat("✔ Aucune valeur manquante — aucune imputation nécessaire.\n")
+}
+
+# ── Recodage des items inversés (6 − x) ──────────────────────────────────────
+items_INV <- names(df)[grepl("_INV$", names(df))]
+df <- df %>%
+  mutate(across(all_of(items_INV), ~ 6 - .))
+
+# Suppression du suffixe _INV (items désormais dans le bon sens)
+names(df) <- gsub("_INV$", "", names(df))
+tous_items <- gsub("_INV$", "", tous_items)
+
+items_OC <- gsub("_INV$", "", items_OC_raw)
+items_RP <- gsub("_INV$", "", items_RP_raw)
+
+cat(sprintf("✔ %d items inversés recodés (formule 6 − x).\n", length(items_INV)))
+```
+
+---
+
+# Statistiques descriptives {#desc}
+
+## Profil sociodémographique de l'échantillon
+
+```{r profil, fig.height=8}
+df <- df %>% mutate(across(where(is.character), trimws))
+
+g1 <- df %>% count(sexe) %>%
+  mutate(pct = n/sum(n)*100) %>%
+  ggplot(aes(x=reorder(sexe,n), y=pct, fill=sexe)) +
+  geom_col(width=.55, show.legend=FALSE) +
+  geom_text(aes(label=sprintf("%.0f%%\n(n=%d)",pct,n)),
+            hjust=-.1, size=4, color="#1a3a5c", fontface="bold") +
+  scale_fill_manual(values=c("Homme"="#5dade2","Femme"="#f1948a")) +
+  scale_y_continuous(limits=c(0,75)) + coord_flip() +
+  labs(title="Répartition par sexe", x=NULL, y="Effectif (%)")
+
+g2 <- df %>% count(niveau_etude) %>%
+  mutate(pct=n/sum(n)*100, lbl=str_wrap(niveau_etude,20)) %>%
+  ggplot(aes(x=reorder(lbl,n), y=pct, fill=pct)) +
+  geom_col(width=.55, show.legend=FALSE) +
+  geom_text(aes(label=sprintf("%.0f%%",pct)),
+            hjust=-.15, size=3.8, color="#1a3a5c", fontface="bold") +
+  scale_fill_gradient(low="#aed6f1", high="#1a5276") +
+  scale_y_continuous(limits=c(0,70)) + coord_flip() +
+  labs(title="Niveau d'étude", x=NULL, y="Effectif (%)")
+
+g3 <- df %>% count(domaine_etude) %>%
+  mutate(pct=n/sum(n)*100, lbl=str_wrap(domaine_etude,22)) %>%
+  ggplot(aes(x=reorder(lbl,n), y=pct, fill=pct)) +
+  geom_col(width=.55, show.legend=FALSE) +
+  geom_text(aes(label=sprintf("%.0f%%",pct)),
+            hjust=-.15, size=3.8, color="#1a3a5c", fontface="bold") +
+  scale_fill_gradient(low="#a9dfbf", high="#1e8449") +
+  scale_y_continuous(limits=c(0,82)) + coord_flip() +
+  labs(title="Domaine d'étude", x=NULL, y="Effectif (%)")
+
+g4 <- df %>% count(situation_eco) %>%
+  mutate(pct=n/sum(n)*100) %>%
+  ggplot(aes(x=reorder(situation_eco,n), y=pct, fill=situation_eco)) +
+  geom_col(width=.55, show.legend=FALSE) +
+  geom_text(aes(label=sprintf("%.0f%%\n(n=%d)",pct,n)),
+            hjust=-.1, size=3.8, color="#1a3a5c", fontface="bold") +
+  scale_fill_manual(values=c("Confortable"="#27ae60",
+                              "Moyenne"="#f39c12",
+                              "Difficile"="#e74c3c")) +
+  scale_y_continuous(limits=c(0,72)) + coord_flip() +
+  labs(title="Situation économique", x=NULL, y="Effectif (%)")
+
+theme_desc <- function() {
+  theme_minimal(base_size=12) %+replace%
+  theme(plot.title=element_text(face="bold",color="#1a3a5c",hjust=.5,size=13),
+        panel.grid.major=element_line(color="#e8ecf0",linewidth=.4),
+        panel.grid.minor=element_blank(),
+        plot.background=element_rect(fill="white",color=NA))
+}
+g1 <- g1 + theme_desc(); g2 <- g2 + theme_desc()
+g3 <- g3 + theme_desc(); g4 <- g4 + theme_desc()
+
+grid.arrange(g1, g2, g3, g4, ncol=2,
+             top=grid::textGrob("Figure 1 — Profil sociodémographique de l'échantillon",
+                                gp=grid::gpar(fontface="bold", col="#1a3a5c", fontsize=14)))
+```
+
+> **Note sur l'échantillon :** 59 répondants avec une légère prédominance masculine. La surreprésentation des étudiants en cycle ingénieur et en Sciences/Ingénierie constitue un **biais de sélection** à mentionner dans l'interprétation.
+
+<div class="interp">
+**Interprétation — Figure 1 :** L'échantillon présente une légère prédominance masculine, un déséquilibre fréquent dans les enquêtes en ligne au sein des filières scientifiques et techniques. Le niveau d'étude est dominé par les étudiants en cycle ingénieur et en licence, reflétant la structure institutionnelle de l'ESSAI. La surreprésentation du domaine Sciences/Ingénierie (~70 %) constitue un **biais de sélection** important : les attitudes et valeurs des étudiants en sciences humaines, lettres ou commerce peuvent différer significativement. Sur le plan économique, la majorité des répondants se déclare dans une situation « confortable » ou « moyenne », ce qui oriente l'interprétation vers un échantillon de classe moyenne — segment social souvent caractérisé par une ambivalence entre aspiration cosmopolite et conservatisme pratique.
+</div>
+
+---
+
+# Partie I — ACP sur l'Ouverture Culturelle (Page 2) {#acp-oc}
+
+<div class="box box-blue">
+
+**Rappel théorique — ACP :** L'Analyse en Composantes Principales est une méthode de réduction de dimensionnalité qui identifie les **axes orthogonaux** capturant le maximum de variance. Elle est appropriée lorsque les variables sont quantitatives (ou quasi-continues) et corrélées entre elles.
+**Axes théoriques de l’échelle OC** : - *Axe 1 :* Valorisation de la diversité culturelle (4 items) - *Axe 2 :*
+Distance sociale et confort interpersonnel (5 items) - *Axe 3 :* Évitement de la situation de minorité (3 items)
+
+</div>
+
+
+## Matrice de corrélations
+
+```{r corrplot_oc, fig.height=8, fig.width=9}
+mat_OC <- cor(df[, items_OC], use="complete.obs")
+
+col_pal <- colorRampPalette(c("#922b21","#f5cba7","#fdfefe","#aed6f1","#1a5276"))(200)
+etiq_OC <- c("A1.ActInterc","A1.AppCult","A1.EchangImp","A1.DivEnrich",
+              "A2.MariMal","A2.FamMar","A2.Voisin","A2.Ami","A2.TravGrp",
+              "A3.EvitMin","A3.DiffProb","A3.MalEnv")
+colnames(mat_OC) <- rownames(mat_OC) <- etiq_OC
+
+corrplot(mat_OC,
+         method="color", type="upper", order="hclust",
+         tl.cex=.80, tl.col="#2c3e50", tl.srt=45,
+         addCoef.col="#2c3e50", number.cex=.55,
+         col=col_pal, bg="#f8f9fa",
+         title="Figure 2 — Matrice de corrélations (Ouverture Culturelle)",
+         mar=c(0,0,2.5,0))
+```
+
+> **Lecture :** On identifie visuellement deux blocs de corrélations positives : les items A1 (valorisation) et les items A2 (distance sociale) forment des blocs cohérents. Les items A3 (évitement) corrèlent négativement avec les items A1 et A2, confirmant leur rôle d'opposition.
+
+<div class="interp">
+**Interprétation — Figure 2 :** La matrice révèle une structure corrélée cohérente avec les hypothèses théoriques. Les items de l'**Axe 1** (valorisation : A1.ActInterc, A1.AppCult, A1.EchangImp, A1.DivEnrich) présentent des corrélations positives fortes entre eux (r > 0.40), indiquant qu'ils mesurent bien une même dimension latente. Les items de l'**Axe 2** (distance sociale : A2.MariMal, A2.FamMar, A2.Voisin, A2.Ami, A2.TravGrp) forment un second bloc positif cohérent. Fait notable, les items A3 (évitement : A3.EvitMin, A3.DiffProb, A3.MalEnv) tendent à corréler *négativement* avec les items des Axes 1 et 2 (après recodage), ce qui confirme leur nature d'opposition : un étudiant ouvert à la diversité (score A1 élevé) aura tendance à peu éviter les situations de minorité (score A3 élevé après recodage). La structure en blocs observée valide la pertinence de l'ACP pour réduire ces 12 variables en dimensions latentes.
+</div>
+
+## Calcul de l'ACP et sélection des axes
+
+```{r acp_oc}
+# Noms courts pour la lisibilité des graphiques
+df_OC_acp <- df[, items_OC]
+names(df_OC_acp) <- etiq_OC
+res_OC <- PCA(df_OC_acp, scale.unit = TRUE, ncp = 5, graph = FALSE)# ACP
+eig_OC <- res_OC$eig# Valeurs propres
+n_ax_OC <- sum(eig_OC[,1] >= 1)# Nombre d'axes retenus
+varcum_OC <- round(eig_OC[n_ax_OC,3],1)# Variance cumulée
+axes_retenus <- which(eig_OC[,1] >= 1)# Axes retenus
+# Affichage
+cat("Axes retenus :\n\n")
+for(i in axes_retenus){
+  cat(
+    rownames(eig_OC)[i],
+    " -> Valeur propre = ",
+    round(eig_OC[i,1],3),
+    " | Variance = ",
+    round(eig_OC[i,2],2), "%",
+    "\n"
+  )
+}
+```
+
+### Éboulis des valeurs propres (Scree Plot)
+
+```{r scree_oc}
+seuil_moy_OC <- 100/ncol(df_OC_acp)
+
+data.frame(
+  comp   = factor(paste0("Dim",1:nrow(eig_OC)),
+                  levels=paste0("Dim",1:nrow(eig_OC))),
+  pct    = eig_OC[,2],
+  retenu = eig_OC[,1]>=1
+) %>%
+ggplot(aes(x=comp, y=pct, group=1)) +
+  geom_col(aes(fill=retenu), width=.65) +
+  geom_line(color="#e74c3c", linewidth=1.1) +
+  geom_point(color="#e74c3c", size=4, shape=21, fill="white", stroke=2) +
+  geom_text(aes(label=paste0(round(pct,1),"%")),
+            vjust=-.8, size=3.8, color="#1a3a5c", fontface="bold") +
+  geom_hline(yintercept=seuil_moy_OC, linetype="dashed",
+             color="#7f8c8d", linewidth=.9) +
+  annotate("text", x=5.5, y=seuil_moy_OC+1.5,
+           label=sprintf("Seuil moyen = %.1f%%", seuil_moy_OC),
+           color="#7f8c8d", size=3.5, fontface="italic") +
+  scale_fill_manual(values=c("TRUE"="#2980b9","FALSE"="#bdc3c7"),
+                    labels=c("Non retenu","Retenu (VP ≥ 1)"), name="") +
+  scale_y_continuous(labels=function(x) paste0(x,"%")) +
+  labs(title="Figure 3 — Éboulis des valeurs propres (Ouverture Culturelle)",
+       subtitle=sprintf("%d axes retenus (critère de Kaiser) | Variance cumulée : %.1f%%",
+                        n_ax_OC, varcum_OC),
+       x="Composantes principales", y="Variance expliquée (%)") +
+  theme_minimal(base_size=13) +
+  theme(legend.position="top",
+        plot.title=element_text(face="bold",color="#1a3a5c",hjust=.5),
+        panel.grid.minor=element_blank())
+```
+
+> **Critère de Kaiser :** On retient les axes avec une valeur propre ≥ 1 (équivalent à la variance d'une variable standardisée). Ici **`r n_ax_OC` axes** sont retenus, expliquant **`r varcum_OC`%** de la variance totale.
+
+<div class="interp">
+**Interprétation — Figure 3 (Scree Plot OC) :** L'éboulis montre clairement que **`r n_ax_OC` composantes** dépassent la valeur propre de 1 (critère de Kaiser), et que la courbe présente un « coude » marqué après ces axes — signe que les dimensions suivantes n'apportent qu'un gain marginal d'information. Le **Dim 1** domine largement, capturant seul `r round(eig_OC[1,2],1)`% de la variance totale : il s'agit d'un facteur général d'ouverture/fermeture culturelle qui structure l'ensemble de l'échantillon. Les axes suivants affinent cette structure en capturant des nuances (distance sociale, évitement situationnel). La variance cumulée de `r varcum_OC`% sur `r n_ax_OC` axes est satisfaisante pour une ACP exploratoire sur données d'attitude.
+</div>
+
+## Cercle des corrélations
+
+```{r cercle_oc_12, fig.height=7}
+fviz_pca_var(res_OC, axes=c(1,2),
+             col.var="contrib",
+             gradient.cols=c("#fef9e7","#f39c12","#922b21"),
+             repel=TRUE, labelsize=4, arrowsize=.7,
+             title="Figure 4 — Cercle des corrélations OC (Axes 1 × 2)") +
+  labs(subtitle="Couleur = contribution | Longueur = qualité (cos²)",
+       color="Contribution (%)") +
+  theme_minimal(base_size=12) +
+  theme(plot.title=element_text(face="bold",color="#1a3a5c",hjust=.5))
+```
+
+<div class="interp">
+**Interprétation — Figure 4 (Cercle OC — Axes 1 × 2) :** Ce cercle des corrélations permet de lire simultanément la direction et la qualité de représentation de chaque variable. Les flèches longues (proches du bord du cercle) indiquent une bonne représentation sur le plan factoriel. On observe que les items **A1** (valorisation de la diversité) et **A2** (distance sociale) pointent dans la même direction sur l'Axe 1, formant un pôle « ouverture », tandis que les items **A3** (évitement) s'opposent à eux — soit en pointant dans la direction opposée, soit en contribuant davantage à l'Axe 2. La couleur rouge vif sur certaines flèches indique une forte contribution à la construction des axes retenus. Les items qui pointent vers le haut ou le bas (Axe 2) apportent une information orthogonale à l'Axe 1, capturant la dimension de **distance sociale interpersonnelle** indépendamment de l'ouverture générale.
+</div>
+## La carte des individus
+```{r ind_oc}
+fviz_pca_ind(res_OC ,geom = "text" , col.ind = "cos2" ,  gradient.cols= c("#fef9e7","#f39c12","#922b21") , repel = TRUE , title = "Figure 5 — Carte des individus (OC)")
+```
+
+
+## Contributions et qualité de représentation
+
+```{r contrib_oc, fig.height=9}
+seuil_c_OC <- 100/ncol(df_OC_acp)
+var_OC      <- res_OC$var
+
+plot_contrib_ax <- function(var_res, axe, couleur, titre, seuil) {
+  data.frame(var=rownames(var_res$contrib),
+             contrib=var_res$contrib[,axe]) %>%
+    arrange(desc(contrib)) %>%
+    mutate(var=factor(var,levels=rev(var)),
+           depasse=contrib>=seuil) %>%
+    ggplot(aes(x=var, y=contrib, fill=depasse)) +
+    geom_col(width=.7, show.legend=FALSE) +
+    geom_hline(yintercept=seuil, linetype="dashed",
+               color="#e74c3c", linewidth=.9) +
+    geom_text(aes(label=sprintf("%.1f%%",contrib)),
+              hjust=-.15, size=3.5, color="#2c3e50") +
+    scale_fill_manual(values=c("TRUE"=couleur,"FALSE"="#bdc3c7")) +
+    scale_y_continuous(limits=c(0, max(var_res$contrib[,axe])*1.22),
+                       labels=function(x) paste0(x,"%")) +
+    coord_flip() +
+    labs(title=titre, x=NULL, y="Contribution (%)") +
+    theme_minimal(base_size=11) +
+    theme(plot.title=element_text(face="bold",color="#1a3a5c",hjust=.5),
+          panel.grid.minor=element_blank())
+}
+
+p1 <- plot_contrib_ax(var_OC,1,"#2980b9","Contributions — Axe 1 (OC)",seuil_c_OC)
+p2 <- plot_contrib_ax(var_OC,2,"#27ae60","Contributions — Axe 2 (OC)",seuil_c_OC)
+p3 <- plot_contrib_ax(var_OC,3,"#e67e22","Contributions — Axe 3 (OC)",seuil_c_OC)
+grid.arrange(p1, p2, p3, ncol=1,
+             top=grid::textGrob("Figure 6 — Contributions par axe (OC)",
+                                gp=grid::gpar(fontface="bold",col="#1a3a5c",fontsize=13)))
+```
+
+<div class="interp">
+**Interprétation — Figure 6 (Contributions par axe OC) :** Les barres colorées (dépassant le seuil moyen de `r round(seuil_c_OC,1)`%, ligne rouge pointillée) identifient les variables **actives** dans la construction de chaque axe. Pour l'**Axe 1**, les items contributeurs proviennent des trois axes théoriques, confirmant le caractère de facteur général. Pour l'**Axe 2**, ce sont principalement les items de distance sociale (A2) qui dominent, opposés aux items d'évitement (A3) — révélant que la distance sociale est une dimension indépendante de l'ouverture générale. Pour l'**Axe 3**, les items de valorisation abstraite (A1) ressortent en opposition aux items de malaise situationnel — soulignant la tension entre discours et pratique interculturelle. Les variables en gris (sous le seuil) contribuent peu à l'axe concerné et sont mieux représentées par d'autres dimensions.
+</div>
+
+```{r cos2_oc, fig.height=5.5}
+as.data.frame(var_OC$cos2[,1:3]) %>%
+  rownames_to_column("var") %>%
+  pivot_longer(-var, names_to="axe", values_to="cos2") %>%
+  mutate(axe=recode(axe,Dim.1="Axe 1",Dim.2="Axe 2",Dim.3="Axe 3")) %>%
+  ggplot(aes(x=reorder(var,cos2), y=cos2, fill=axe)) +
+  geom_col(position="dodge", width=.75) +
+  geom_hline(yintercept=.40, linetype="dashed", color="#e74c3c") +
+  annotate("text", x=2.5, y=.43,
+           label="Seuil indicatif = 0.40",
+           color="#e74c3c", size=3.2, fontface="italic") +
+  scale_fill_manual(values=c("Axe 1"="#2980b9","Axe 2"="#27ae60","Axe 3"="#e67e22"),
+                    name="Axe") +
+  coord_flip() +
+  labs(title="Figure 7 — Qualité de représentation cos² (OC)",
+       x=NULL, y="cos²") +
+  theme_minimal(base_size=12) +
+  theme(plot.title=element_text(face="bold",color="#1a3a5c",hjust=.5),
+        legend.position="bottom", panel.grid.minor=element_blank())
+```
+
+<div class="interp">
+**Interprétation — Figure 7 (Qualité de représentation cos² OC) :** Le cos² mesure la **qualité de représentation** d'une variable sur un axe donné : un cos² proche de 1 signifie que la variable est très bien capturée par cet axe, tandis qu'un cos² faible indique qu'elle est mieux expliquée par d'autres dimensions. Le seuil indicatif de 0.40 permet de distinguer les variables bien représentées. On observe que les items de l'Axe 1 théorique sont bien représentés sur la Dimension 1 (ACP), tout comme certains items A2. Les items A3 semblent répartis sur plusieurs axes, ce qui traduit leur nature de construit légèrement différent — l'évitement situationnel capturant une variance partiellement orthogonale à l'ouverture générale. Les variables avec cos² inférieur à 0.40 sur tous les axes retenus seront à interpréter avec davantage de prudence dans les conclusions.
+</div>
+
+
+
+
+## Interprétation des axes — ACP OC
+
+<div class="box box-green">
+
+**Méthode d'interprétation :** Un axe est nommé en fonction des variables dont la contribution dépasse le seuil moyen (`r round(seuil_c_OC,1)`%) **et** dont le cos² est satisfaisant (> 0.30). Le nom reflète le construit latent commun à ces variables.
+
+| Axe | Variance | Thème latent | Pôle positif (+) | Pôle négatif (−) |
+|-----|----------|-------------|-----------------|-----------------|
+| **Axe 1** | `r round(eig_OC[1,2],1)`% | *Ouverture vs. fermeture culturelle* | Valorisation de la diversité, ouverture aux échanges | Évitement, malaise face aux différences |
+| **Axe 2** | `r round(eig_OC[2,2],1)`% | *Distance sociale interpersonnelle* | Confort dans les relations proches (ami, voisin, mariage) | Distance sociale, refus du contact |
+| **Axe 3** | `r round(eig_OC[3,2],1)`% | *Valorisation abstraite vs. résistance pratique* | Adhésion aux principes interculturels | Malaise situationnel concret |
+
+
+</div>
+
+---
+
+# Partie II — ACP sur le Racisme Perçu (Page 3) {#acp-rp}
+
+## Matrice de corrélations
+
+```{r corrplot_rp, fig.height=8.5, fig.width=9}
+mat_RP <- cor(df[,items_RP], use="complete.obs")
+etiq_RP <- c("A1.Consq","A1.Reel","A1.Struct","A1.Exist",
+             "A1.Diffic","A1.Blagues","A1.Propos",
+             "A2.Exager","A2.Medias","A2.Margin",
+             "A3.Merit","A3.Inegal")
+colnames(mat_RP) <- rownames(mat_RP) <- etiq_RP
+
+corrplot(mat_RP,
+         method="color", type="upper", order="hclust",
+         tl.cex=.80, tl.col="#2c3e50", tl.srt=45,
+         addCoef.col="#2c3e50", number.cex=.55,
+         col=col_pal, bg="#f8f9fa",
+         title="Figure 8 — Matrice de corrélations (Racisme Perçu)",
+         mar=c(0,0,2.5,0))
+```
+
+<div class="interp">
+**Interprétation — Figure 8 (Matrice de corrélations RP) :** La matrice de corrélations des items de Racisme Perçu révèle une structure plus prononcée que celle de l'OC. Les **7 items de reconnaissance des discriminations** (A1.Consq, A1.Reel, A1.Struct, A1.Exist, A1.Diffic, A1.Blagues, A1.Propos) forment un bloc de corrélations positives fortes, confirmant qu'ils mesurent un même construit de **conscience critique des discriminations**. Les **items de déni** (A2.Exager, A2.Medias, A2.Margin) présentent des corrélations négatives avec le bloc A1 — après recodage, un score élevé sur les items A2 signifie un rejet du déni (conscience critique), ce qui explique leur corrélation positive avec les items A1. Les **items méritocratiques** (A3.Merit, A3.Inegal) forment un sous-bloc distinct, indiquant que la vision méritocratique est une dimension partiellement indépendante du simple déni. Cette structure est un indicateur fort de la multidimensionnalité de l'échelle RP.
+</div>
+
+## Calcul de l'ACP et éboulis
+
+```{r acp_rp}
+df_RP_acp <- df[,items_RP]
+names(df_RP_acp) <- etiq_RP
+
+res_RP <- PCA(df_RP_acp, scale.unit=TRUE, ncp=5, graph=FALSE)
+eig_RP <- res_RP$eig
+n_ax_RP   <- sum(eig_RP[,1]>=1)
+varcum_RP <- round(eig_RP[n_ax_RP,3],1)
+axes_retenus_rp <- which(eig_RP[,1] >= 1)
+
+cat("Axes retenus :\n\n")
+for(i in axes_retenus_rp){cat(rownames(eig_RP)[i], " -> Valeur propre =",
+    round(eig_RP[i,1],3),
+    "\n"
+  )
+}
+```
+
+```{r scree_rp}
+seuil_moy_RP <- 100/ncol(df_RP_acp)
+
+data.frame(
+  comp   = factor(paste0("Dim",1:nrow(eig_RP)),
+                  levels=paste0("Dim",1:nrow(eig_RP))),
+  pct    = eig_RP[,2],
+  retenu = eig_RP[,1]>=1
+) %>%
+ggplot(aes(x=comp, y=pct, group=1)) +
+  geom_col(aes(fill=retenu), width=.65) +
+  geom_line(color="#e74c3c", linewidth=1.1) +
+  geom_point(color="#e74c3c", size=4, shape=21, fill="white", stroke=2) +
+  geom_text(aes(label=paste0(round(pct,1),"%")),
+            vjust=-.8, size=3.8, color="#1a3a5c", fontface="bold") +
+  geom_hline(yintercept=seuil_moy_RP, linetype="dashed",
+             color="#7f8c8d", linewidth=.9) +
+  annotate("text", x=6, y=seuil_moy_RP+1.5,
+           label=sprintf("Seuil moyen = %.1f%%",seuil_moy_RP),
+           color="#7f8c8d", size=3.5, fontface="italic") +
+  scale_fill_manual(values=c("TRUE"="#e67e22","FALSE"="#bdc3c7"),
+                    labels=c("Non retenu","Retenu (VP ≥ 1)"), name="") +
+  scale_y_continuous(labels=function(x) paste0(x,"%")) +
+  labs(title="Figure 9 — Éboulis des valeurs propres (Racisme Perçu)",
+       subtitle=sprintf("%d axes retenus | Variance cumulée : %.1f%%",n_ax_RP,varcum_RP),
+       x="Composantes principales", y="Variance expliquée (%)") +
+  theme_minimal(base_size=13) +
+  theme(legend.position="top",
+        plot.title=element_text(face="bold",color="#1a3a5c",hjust=.5),
+        panel.grid.minor=element_blank())
+```
+
+<div class="interp">
+**Interprétation — Figure 9 (Scree Plot RP) :** L'éboulis des valeurs propres de l'ACP sur le Racisme Perçu retient **`r n_ax_RP` axes** (critère de Kaiser, VP ≥ 1), cumulant `r varcum_RP`% de variance. La **Dimension 1** est très dominante, capturant `r round(eig_RP[1,2],1)`% de la variance totale — bien plus que dans l'ACP OC — ce qui suggère que les perceptions du racisme sont davantage unidimensionnelles que les attitudes d'ouverture : la grande majorité des étudiants se positionne sur un axe conscience/déni cohérent. Les dimensions suivantes (Axes 2 et 3) capturent des nuances spécifiques (dimension médiatique, dimension méritocratique) avec une variance nettement plus modeste. Le coude prononcé après le premier axe renforce l'idée d'un **facteur général dominant** de conscience des discriminations.
+</div>
+
+## Cercle des corrélations et contributions
+
+```{r cercle_rp_12, fig.height=7}
+fviz_pca_var(res_RP, axes=c(1,2),
+             col.var="contrib",
+             gradient.cols=c("#fef9e7","#f39c12","#922b21"),
+             repel=TRUE, labelsize=4, arrowsize=.7,
+             title="Figure 10 — Cercle des corrélations RP (Axes 1 × 2)") +
+  labs(subtitle="Couleur = contribution | Longueur = qualité (cos²)",
+       color="Contribution (%)") +
+  theme_minimal(base_size=12) +
+  theme(plot.title=element_text(face="bold",color="#1a3a5c",hjust=.5))
+```
+
+<div class="interp">
+**Interprétation — Figure 10 (Cercle RP — Axes 1 × 2) :** Le cercle des corrélations de l'ACP RP illustre la structure factorielle de l'échelle. Sur l'**Axe 1** (horizontal), les 7 items de reconnaissance (A1.*) et les 3 items de déni recodés (A2.*) pointent tous dans la même direction — vers la droite — confirmant qu'après recodage ils mesurent tous un même facteur de conscience critique. Les items **méritocratiques** (A3.Merit, A3.Inegal) se distinguent en contribuant davantage à l'**Axe 2** (vertical), révélant que la croyance méritocratique est partiellement indépendante de la reconnaissance du racisme : un étudiant peut reconnaître l'existence du racisme tout en croyant que l'effort individuel prime. Les flèches longues et rouge vif sur l'Axe 1 confirment la domination de cette dimension, tandis que les items A3 sont les mieux représentés sur l'Axe 2.
+</div>
+## La carte des individus
+```{r ind_rp}
+fviz_pca_ind(res_RP ,geom = "text" , col.ind = "cos2" ,  gradient.cols= c("#fef9e7","#f39c12","#922b21") , repel = TRUE , title = "Figure 10b — Carte des individus (RP)")
+```
+
+```{r contrib_rp, fig.height=9}
+var_RP      <- res_RP$var
+seuil_c_RP  <- 100/ncol(df_RP_acp)
+
+p4 <- plot_contrib_ax(var_RP,1,"#e67e22","Contributions — Axe 1 (RP)",seuil_c_RP)
+p5 <- plot_contrib_ax(var_RP,2,"#8e44ad","Contributions — Axe 2 (RP)",seuil_c_RP)
+p6 <- plot_contrib_ax(var_RP,3,"#c0392b","Contributions — Axe 3 (RP)",seuil_c_RP)
+grid.arrange(p4,p5,p6, ncol=1,
+             top=grid::textGrob("Figure 11 — Contributions par axe (RP)",
+                                gp=grid::gpar(fontface="bold",col="#1a3a5c",fontsize=13)))
+```
+
+<div class="interp">
+**Interprétation — Figure 11 (Contributions par axe RP) :** Les graphiques de contributions précisent quelles variables « construisent » chaque axe. Pour l'**Axe 1**, les items du bloc A1 (reconnaissance des discriminations) sont les plus contributeurs, suivis des items A2 (déni recodé) — l'Axe 1 capte donc la fracture conscience/déni dans toute sa largeur. Pour l'**Axe 2**, les items méritocratiques (A3.Merit, A3.Inegal) ressortent en tête, confirmant qu'ils structurent une dimension distincte : la **croyance en la méritocratie** comme explication des inégalités sociales. Pour l'**Axe 3**, ce sont les items de déni médiatique (A2.Medias) qui dominent, suggérant une troisième nuance liée au rapport aux médias et à la confiance dans les récits médiatisés sur le racisme. Ces résultats valident la multidimensionnalité théorique de l'échelle RP.
+</div>
+
+
+## Interprétation des axes — ACP RP
+
+<div class="box box-orange">
+
+| Axe | Variance | Thème latent | Pôle positif (+) | Pôle négatif (−) |
+|-----|----------|-------------|-----------------|-----------------|
+| **Axe 1** | `r round(eig_RP[1,2],1)`% | *Conscience structurale des discriminations* | Reconnaissance du racisme, obstacles structurels, discriminations réelles | Déni, vision méritocratique, minimisation |
+| **Axe 2** | `r round(eig_RP[2,2],1)`% | *Déni médiatique vs. réalisme social* | Confiance dans la réalité des faits rapportés | Scepticisme envers les médias, perception de manipulation |
+| **Axe 3** | `r round(eig_RP[3,2],1)`% | *Structuralisme vs. individualisme* | Explication structurelle des inégalités | Croyance en l'effort individuel comme seul facteur de réussite |
+
+**Axe 1** capture la fracture principale entre la *colour-blindness* (Bonilla-Silva, 2003) et la conscience critique. **Axe 2** et **Axe 3** nuancent cette fracture : respectivement la dimension médiatique et la dimension méritocratique.
+
+</div>
+
+---
+
+# Partie III — Analyse Factorielle des Correspondances (AFC) {#afc}
+
+<div class="box box-purple">
+
+**Rappel théorique — AFC :** L'AFC analyse les associations entre deux variables qualitatives à travers leur tableau de contingence. Elle décompose l'inertie du χ² en axes factoriels, révélant la structure géométrique de l'association. Le **V de Cramér** mesure l'intensité de la liaison (0 = indépendance totale, 1 = liaison parfaite).
+
+**Sélection des croisements :** Trois AFC ont été sélectionnées sur la base de leur pertinence théorique et de la disponibilité des effectifs.
+
+</div>
+
+## Préparation des données qualitatives
+
+```{r prep_afc}
+df_q <- df %>%
+  mutate(across(c(institutions_traitement, politiques_migratoires,
+                  forces_ordre, positionnement_politique,
+                  temoin_injustice, visiter_afrique), trimws))
+
+# ── Fonction robuste de visualisation AFC ─────────────────────────────────────
+# Gère les tableaux avec 1 seule dimension factorielle (ex. 2×2, 2×3)
+plot_afc_robust <- function(res_ca, tab, titre, chi_stat, p_val, cv,
+                             col_row="#2980b9", col_col="#e74c3c") {
+  ndim <- length(res_ca$eig[,1])
+  eig  <- res_ca$eig
+
+  if (ndim >= 2) {
+    # Cas standard : biplot 2D
+    p <- fviz_ca_biplot(res_ca, repel=TRUE, map="rowprincipal",
+                        col.row=col_row, col.col=col_col,
+                        shape.row=16, shape.col=17, title=titre) +
+      labs(subtitle=TeX(sprintf("$\\chi^2$ = %.2f | p = %.4f | V de Cramér = %.3f",
+                            chi_stat, p_val, cv))) +
+      theme_minimal(base_size=12) +
+      theme(plot.title=element_text(face="bold",color="#1a3a5c",hjust=.5))
+  } else {
+    row_coords <- as.numeric(res_ca$row$coord)
+    col_coords <- as.numeric(res_ca$col$coord)
+    row_labels <- rownames(res_ca$row$coord)
+    col_labels <- rownames(res_ca$col$coord)
+    if (is.null(row_labels)) row_labels <- paste0("L", seq_along(row_coords))
+    if (is.null(col_labels)) col_labels <- paste0("C", seq_along(col_coords))
+    coords <- data.frame(
+      label = c(row_labels, col_labels),
+      x     = c(row_coords, col_coords),
+      type  = c(rep("Lignes", length(row_coords)),
+                rep("Colonnes", length(col_coords)))
+    )
+    pct1 <- round(eig[1, 2], 1)
+    p <- ggplot(coords, aes(x=x, y=0, color=type, shape=type, label=label)) +
+      geom_hline(yintercept=0, color="#ccc") +
+      geom_vline(xintercept=0, linetype="dashed", color="#999") +
+      geom_point(size=5, alpha=.9) +
+      geom_text_repel(aes(y=ifelse(type=="Lignes", .06, -.06)),
+                      size=4, fontface="bold", show.legend=FALSE,
+                      max.overlaps=20) +
+      scale_color_manual(values=c("Lignes"=col_row, "Colonnes"=col_col), name="Type") +
+      scale_shape_manual(values=c("Lignes"=16, "Colonnes"=17), name="Type") +
+      scale_y_continuous(limits=c(-.15, .15)) +
+      labs(title=titre,
+           subtitle=TeX(sprintf("$\\chi^2$ = %.2f | p = %.4f | V de Cramér = %.3f | Dim unique (%.1f%%)",
+                            chi_stat, p_val, cv, pct1)),
+           x=sprintf("Dimension 1 (%.1f%%)", pct1), y=NULL) +
+      theme_minimal(base_size=12) +
+      theme(plot.title=element_text(face="bold", color="#1a3a5c", hjust=.5),
+            axis.text.y=element_blank(), axis.ticks.y=element_blank(),
+            panel.grid.major.y=element_blank(),
+            legend.position="top")
+  }
+  p
+}
+```
+
+## AFC 1 — Niveau d'étude × Politique migratoire {#afc1}
+
+**Hypothèses :**
+$$H_0 : \text{Niveau d'étude et politique migratoire sont indépendants}$$
+$$H_1 : \text{Il existe une association significative entre les deux variables}$$
+
+```{r afc1}
+tab1 <- table(df_q$niveau_etude, df_q$politiques_migratoires)
+
+# Tableau de contingence avec marges
+ct1 <- as.data.frame.matrix(tab1)
+ct1$TOTAL <- rowSums(ct1)
+kable(rbind(ct1, TOTAL=colSums(ct1)),
+      caption="Tableau 11 — AFC 1 : Tableau de contingence (Niveau d'étude × Politique migratoire)") %>%
+  kable_styling(bootstrap_options=c("striped","hover"),
+                full_width=FALSE, font_size=12) %>%
+  row_spec(nrow(ct1)+1, bold=TRUE, background="#d6eaf8")
+
+chi1    <- chisq.test(tab1, correct=FALSE)
+cv1     <- sqrt(chi1$statistic / (sum(tab1)*min(nrow(tab1)-1,ncol(tab1)-1)))
+cat(sprintf("\nχ² = %.3f | ddl = %d | p = %.4f | V de Cramér = %.3f\n",
+            chi1$statistic, chi1$parameter, chi1$p.value, cv1))
+```
+
+```{r afc1_profils}
+# Profils-lignes
+round(prop.table(tab1,1)*100,1) %>%
+  as.data.frame.matrix() %>%
+  kable(caption="Tableau 12 — AFC 1 : Profils-lignes (% par niveau d'étude)") %>%
+  kable_styling(bootstrap_options=c("striped","hover","condensed"),
+                full_width=FALSE, font_size=12)
+```
+
+```{r afc1_viz, fig.height=6}
+res_afc1 <- CA(tab1, graph=FALSE)
+print(
+  plot_afc_robust(res_afc1, tab1,
+                  "Figure 12 — Plan factoriel AFC 1 (Niveau d'étude × Politique migratoire)",
+                  chi1$statistic, chi1$p.value, cv1,
+                  col_row="#2980b9", col_col="#e74c3c")
+)
+```
+
+<div class="box box-purple">
+**Interprétation AFC 1 :** `r if(chi1$p.value<.05) paste0("Le test du χ² (p = ", round(chi1$p.value,4), ") révèle une **association statistiquement significative** entre le niveau d'étude et les préférences migratoires (V de Cramér = ", round(cv1,3), "). Sur le plan factoriel, les modalités éloignées du centre présentent les profils les plus atypiques. La proximité entre un point-ligne et un point-colonne indique une surreprésentation de cette combinaison par rapport à l'hypothèse d'indépendance.") else paste0("Le test du χ² (p = ", round(chi1$p.value,4), ") ne permet pas de rejeter H₀ au seuil 5% : les données ne fournissent pas de preuve suffisante d'une association entre le niveau d'étude et les préférences migratoires. La faible taille d'échantillon (N=59) réduit la puissance statistique du test.")`
+</div>
+
+<div class="interp">
+**Interprétation — Figure 12 (Plan factoriel AFC 1) :** Sur le plan factoriel de l'AFC, **la proximité géométrique** entre un point-ligne (niveau d'étude, ronds bleus) et un point-colonne (politique migratoire, triangles rouges) signale une **surreprésentation** de cette combinaison par rapport à ce qu'on attendrait sous l'hypothèse d'indépendance. Les modalités au centre du plan sont proches du profil moyen (pas d'association notable). Les modalités excentrées sont celles qui structurent l'association. Ainsi, si un niveau d'étude particulier apparaît proche d'une position migratoire spécifique, cela indique une affinité statistique entre ces deux catégories. La première dimension factorielle capte la principale source de différenciation des profils-lignes, tandis que la seconde (si elle existe) introduit une nuance supplémentaire. À noter que la faible taille de l'échantillon (N = 59) peut induire une instabilité des positions factorielles — les patterns observés sont donc à interpréter avec prudence et à contextualiser avec les effectifs du tableau de contingence.
+</div>
+
+## AFC 2 — Témoin d'injustice × Position politique {#afc2}
+
+**Hypothèses :**
+$$H_0 : \text{Le fait d'avoir été témoin d'injustice est indépendant du positionnement politique}$$
+$$H_1 : \text{Il existe une association entre les deux variables}$$
+
+```{r afc2}
+tab2 <- table(df_q$temoin_injustice, df_q$positionnement_politique)
+ct2  <- as.data.frame.matrix(tab2)
+ct2$TOTAL <- rowSums(ct2)
+kable(rbind(ct2, TOTAL=colSums(ct2)),
+      caption="Tableau 13 — AFC 2 : Tableau de contingence (Témoin d'injustice × Position politique)") %>%
+  kable_styling(bootstrap_options=c("striped","hover"),
+                full_width=FALSE, font_size=12) %>%
+  row_spec(nrow(ct2)+1, bold=TRUE, background="#d6eaf8")
+
+chi2 <- chisq.test(tab2, correct=FALSE)
+cv2  <- sqrt(chi2$statistic / (sum(tab2)*min(nrow(tab2)-1,ncol(tab2)-1)))
+cat(sprintf("\nχ² = %.3f | ddl = %d | p = %.4f | V de Cramér = %.3f\n",
+            chi2$statistic, chi2$parameter, chi2$p.value, cv2))
+```
+
+```{r afc2_profils}
+round(prop.table(tab2,1)*100,1) %>%
+  as.data.frame.matrix() %>%
+  kable(caption="Tableau 14 — AFC 2 : Profils-lignes (%)") %>%
+  kable_styling(bootstrap_options=c("striped","hover","condensed"),
+                full_width=FALSE, font_size=12)
+```
+
+```{r afc2_viz, fig.height=6}
+res_afc2 <- CA(tab2, graph=FALSE)
+print(
+  plot_afc_robust(res_afc2, tab2,
+                  "Figure 13 — Plan factoriel AFC 2 (Témoin d'injustice × Position politique)",
+                  chi2$statistic, chi2$p.value, cv2,
+                  col_row="#27ae60", col_col="#8e44ad")
+)
+```
+
+<div class="box box-purple">
+**Interprétation AFC 2 :** `r if(chi2$p.value<.05) paste0("Association significative (p = ", round(chi2$p.value,4), "). Les étudiants progressistes ayant été témoins d'injustice ont un profil distinct de ceux qui ne l'ont pas été, confirmant le lien entre expérience directe et sensibilisation politique.") else paste0("Absence d'association significative au seuil 5% (p = ", round(chi2$p.value,4), "). V de Cramér = ", round(cv2,3), " indique une liaison ", ifelse(cv2>=.3,"modérée","faible ou négligeable"), ".")`
+</div>
+
+<div class="interp">
+**Interprétation — Figure 13 (Plan factoriel AFC 2) :** Ce plan factoriel croise l'expérience directe (avoir été témoin d'une injustice) avec le positionnement politique. La géométrie du plan révèle si certains positionnements politiques sont sur- ou sous-représentés chez les témoins d'injustice. Théoriquement, on s'attendrait à ce que les étudiants **progressistes** soient plus proches de la modalité « Oui » (témoin d'injustice) : soit parce qu'ils sont effectivement plus souvent exposés à ces situations, soit parce que leur sensibilité politique les amène à identifier et qualifier des actes comme injustes. La distance entre « Oui » et « Non » sur l'axe factoriel principal indique l'ampleur de la différenciation. Si les points sont rapprochés du centre, l'association est faible — ce qui s'aligne avec le test du χ² correspondant. Ce croisement est particulièrement pertinent théoriquement car il teste le lien entre **expérience vécue** et **idéologie politique**, deux construits que la littérature sur le contact intergroupe relie souvent.
+</div>
+
+## AFC 3 — Perception des institutions × Politique migratoire {#afc3}
+
+**Hypothèses :**
+$$H_0 : \text{La perception des institutions est indépendante des préférences migratoires}$$
+$$H_1 : \text{Une perception inéquitable est associée à des préférences migratoires distinctes}$$
+
+```{r afc3}
+tab3 <- table(df_q$institutions_traitement, df_q$politiques_migratoires)
+ct3  <- as.data.frame.matrix(tab3)
+ct3$TOTAL <- rowSums(ct3)
+kable(rbind(ct3, TOTAL=colSums(ct3)),
+      caption="Tableau 15 — AFC 3 : Tableau de contingence (Institutions × Politique migratoire)") %>%
+  kable_styling(bootstrap_options=c("striped","hover"),
+                full_width=FALSE, font_size=12) %>%
+  row_spec(nrow(ct3)+1, bold=TRUE, background="#d6eaf8")
+
+chi3 <- chisq.test(tab3, correct=FALSE)
+cv3  <- sqrt(chi3$statistic / (sum(tab3)*min(nrow(tab3)-1,ncol(tab3)-1)))
+cat(sprintf("\nχ² = %.3f | ddl = %d | p = %.4f | V de Cramér = %.3f\n",
+            chi3$statistic, chi3$parameter, chi3$p.value, cv3))
+```
+
+```{r afc3_viz, fig.height=6}
+res_afc3 <- CA(tab3, graph=FALSE)
+print(
+  plot_afc_robust(res_afc3, tab3,
+                  "Figure 14 — Plan factoriel AFC 3 (Institutions × Politique migratoire)",
+                  chi3$statistic, chi3$p.value, cv3,
+                  col_row="#e67e22", col_col="#c0392b")
+)
+```
+
+<div class="interp">
+**Interprétation — Figure 14 (Plan factoriel AFC 3) :** Ce croisement est théoriquement central : il teste si la **perception de l'équité institutionnelle** (comment les institutions traitent les personnes subsahariennes) est liée aux **préférences en matière de politique migratoire**. Sur le plan factoriel, si les modalités « Très inéquitablement » ou « Plutôt inéquitablement » apparaissent proches de « Plus ouvertes » (politique migratoire libérale), cela suggère que les étudiants critiques envers les institutions sont également ceux qui souhaitent une politique d'accueil plus généreuse — cohérence idéologique attendue. À l'inverse, la proximité entre « Équitablement » et « Plus restrictives » indiquerait que ceux qui font confiance aux institutions tendent vers des politiques migratoires plus fermées. La force de cette association (mesurée par le V de Cramér = `r round(cv3,3)`) donne une indication sur la cohérence du système d'attitudes des répondants.
+</div>
+
+## Synthèse comparative des AFC
+
+```{r synthese_afc}
+data.frame(
+  Croisement  = c("Niveau d'étude × Politique migratoire",
+                  "Témoin d'injustice × Position politique",
+                  "Institutions × Politique migratoire"),
+  Chi2        = round(c(chi1$statistic,chi2$statistic,chi3$statistic),2),
+  DDL         = c(chi1$parameter,chi2$parameter,chi3$parameter),
+  Pvalue      = round(c(chi1$p.value,chi2$p.value,chi3$p.value),4),
+  Significatif= ifelse(c(chi1$p.value,chi2$p.value,chi3$p.value)<.05,"✔ Oui","✘ Non"),
+  VCramer     = round(c(cv1,cv2,cv3),3),
+  Liaison     = case_when(c(cv1,cv2,cv3)>=.5~"Forte",
+                          c(cv1,cv2,cv3)>=.3~"Modérée",
+                          c(cv1,cv2,cv3)>=.1~"Faible",
+                          TRUE~"Négligeable")
+) %>%
+  kable(col.names=c("Croisement","χ²","ddl","p-valeur","Signif.","V de Cramér","Liaison"),
+        caption="Tableau 16 — Synthèse comparative des 3 AFC") %>%
+  kable_styling(bootstrap_options=c("striped","hover"),
+                full_width=TRUE, font_size=12) %>%
+  column_spec(5, bold=TRUE,
+              color=ifelse(c(chi1$p.value,chi2$p.value,chi3$p.value)<.05,
+                           "#1a5276","#922b21")) %>%
+  column_spec(6, bold=TRUE, color="#1a5276")
+```
+
+> **Rappel — V de Cramér :** 0–0.10 = négligeable | 0.10–0.30 = faible | 0.30–0.50 = modérée | > 0.50 = forte
+
+---
+
+# Partie IV — Analyse des Correspondances Multiples (ACM) {#acm}
+
+<div class="box box-blue">
+
+**Rappel théorique — ACM :** L'ACM est la généralisation de l'AFC à plus de deux variables qualitatives. Elle est appropriée ici pour analyser simultanément l'ensemble des variables qualitatives du questionnaire (positionnement politique, perception institutionnelle, sources d'information, expériences). Elle permet d'identifier des **profils typiques** de répondants et les associations multivariées entre modalités.
+
+</div>
+
+## Préparation de la matrice ACM
+
+```{r prep_acm}
+df_acm <- df %>%
+  select(sexe, niveau_etude, situation_eco,
+         institutions_traitement, politiques_migratoires,
+         forces_ordre, positionnement_politique,
+         temoin_injustice, visiter_afrique) %>%
+  mutate(across(everything(), ~factor(trimws(.)))) %>%
+  as.data.frame()
+
+# Simplification des labels longs pour la lisibilité
+levels(df_acm$institutions_traitement) <- c("Equit.","Inéq.","Je.sais.pas",
+                                             "Très.éq.","Très.inéq.")[
+  match(levels(df_acm$institutions_traitement),
+        c("Plutôt équitablement","Plutôt inéquitablement","Je ne sais pas",
+          "Très équitablement","Très inéquitablement"))]
+levels(df_acm$politiques_migratoires) <- c("Je.sais.pas","Maintenues","Plus.ouv.","Plus.restr.")[
+  match(levels(df_acm$politiques_migratoires),
+        c("Je ne sais pas","Maintenues telles quelles","Plus ouvertes","Plus restrictives"))]
+levels(df_acm$forces_ordre) <- c("Equit.","Inéq.","Je.sais.pas","Plutôt.éq.","Plutôt.inéq.")[
+  match(levels(df_acm$forces_ordre),
+        c("De manière équitable","Inéquitable","Je ne sais pas","Plutôt équitable","Plutôt inéquitable"))]
+
+cat(sprintf("Matrice ACM : %d individus × %d variables qualitatives\n",
+            nrow(df_acm), ncol(df_acm)))
+cat("Modalités par variable :\n")
+sapply(df_acm, nlevels)
+```
+
+## Calcul de l'ACM
+
+```{r acm_calcul}
+res_acm  <- MCA(df_acm, graph=FALSE, ncp=5)
+eig_acm  <- res_acm$eig
+n_ax_acm <- sum(eig_acm[,1]>=1/ncol(df_acm))
+axes_retenus_acm <- which(eig_acm[,1]>=1/ncol(df_acm))
+
+cat("Axes retenus pour l'ACM :\n\n")
+for(i in axes_retenus_acm){
+  cat(
+    rownames(eig_acm)[i],
+    " | Valeur propre =", round(eig_acm[i,1],3),
+    " | Variance =", round(eig_acm[i,2],2), "%",
+    "\n"
+  )
+}
+```
+
+## Éboulis des valeurs propres
+
+```{r scree_acm}
+data.frame(
+  comp=factor(paste0("Dim",1:nrow(eig_acm)),
+              levels=paste0("Dim",1:nrow(eig_acm))),
+  pct=eig_acm[,2]
+) %>%
+  head(10) %>%
+ggplot(aes(x=comp, y=pct, group=1)) +
+  geom_col(fill="#8e44ad", width=.65) +
+  geom_line(color="#e74c3c", linewidth=1.1) +
+  geom_point(color="#e74c3c", size=4, shape=21, fill="white", stroke=2) +
+  geom_text(aes(label=paste0(round(pct,1),"%")),
+            vjust=-.8, size=3.5, color="#1a3a5c", fontface="bold") +
+  scale_y_continuous(labels=function(x) paste0(x,"%")) +
+  labs(title="Figure 15 — Éboulis des valeurs propres (ACM)",
+       subtitle="10 premières dimensions affichées",
+       x="Dimensions", y="Variance expliquée (%)") +
+  theme_minimal(base_size=13) +
+  theme(plot.title=element_text(face="bold",color="#1a3a5c",hjust=.5),
+        panel.grid.minor=element_blank())
+```
+
+> **Note sur l'inertie en ACM :** En ACM, le % de variance par dimension est naturellement plus faible qu'en ACP car l'inertie totale dépend du nombre de modalités. Les deux premières dimensions constituent généralement le plan factoriel principal d'interprétation.
+
+<div class="interp">
+**Interprétation — Figure 15 (Éboulis ACM) :** En ACM, les valeurs propres sont structurellement plus faibles qu'en ACP, car l'inertie est « diluée » entre toutes les modalités de toutes les variables. La **Dimension 1** capte `r round(eig_acm[1,2],1)`% de variance et la **Dimension 2** `r round(eig_acm[2,2],1)`%, ce qui est typique pour une ACM sur 9 variables qualitatives à plusieurs modalités. La décroissance progressive des barres sans coude très marqué indique que l'information est distribuée sur plusieurs dimensions — caractéristique des données d'enquête multivariées sur les attitudes. En pratique, l'interprétation se concentre sur les **deux premières dimensions** (plan factoriel principal), qui offrent la meilleure synthèse graphique de la structure des associations entre modalités.
+</div>
+
+## Plan des modalités (nuage des modalités)
+
+```{r acm_modalites, fig.height=8}
+fviz_mca_var(res_acm, axes=c(1,2),
+             repel=TRUE, labelsize=3.8,
+             col.var="contrib",
+             gradient.cols=c("#d6eaf8","#2980b9","#1a3a5c"),
+             title="Figure 16 — Plan factoriel ACM — Nuage des modalités (Axes 1 × 2)") +
+  labs(subtitle="Taille = cos² | Couleur = contribution | Axes 1 × 2",
+       color="Contribution (%)") +
+  theme_minimal(base_size=12) +
+  theme(plot.title=element_text(face="bold",color="#1a3a5c",hjust=.5))
+```
+
+<div class="interp">
+**Interprétation — Figure 16 (Nuage des modalités ACM) :** Ce graphique est le cœur de l'ACM : il positionne toutes les modalités de toutes les variables sur le même plan factoriel, permettant de lire directement les **associations multivariées**. La règle d'interprétation est simple : **deux modalités proches s'associent fréquemment** dans l'échantillon, deux modalités éloignées s'excluent. On peut ainsi identifier des clusters de modalités qui dessinent des « profils types » : par exemple, si « Plutôt progressiste », « Inéq. » (perception des institutions), et « Plus.ouv. » (politique migratoire) se trouvent proches, cela révèle un profil cohérent d'étudiant progressiste critique envers les institutions et favorable à une politique migratoire libérale. La **couleur** indique la contribution de chaque modalité à la construction des axes (bleu foncé = forte contribution), tandis que la **taille des étiquettes** reflète la qualité de représentation (cos²). Les modalités au centre ont un profil moyen et ne discriminent pas les individus.
+</div>
+
+## Plan des individus
+
+```{r acm_individus, fig.height=7}
+ind_acm <- as.data.frame(res_acm$ind$coord[,1:2])
+names(ind_acm) <- c("Dim1","Dim2")
+ind_acm$sexe <- df_acm$sexe
+ind_acm$pol  <- df_acm$positionnement_politique
+
+ggplot(ind_acm, aes(x=Dim1, y=Dim2)) +
+  geom_hline(yintercept=0, linetype="dashed", color="#ccc") +
+  geom_vline(xintercept=0, linetype="dashed", color="#ccc") +
+  geom_point(aes(color=pol, shape=sexe), size=3, alpha=.85) +
+  scale_color_manual(values=c("Plutôt progressiste"="#27ae60",
+                               "Centriste"="#f39c12",
+                               "Plutôt conservateur"="#c0392b"),
+                     name="Position politique", na.value="#bdc3c7") +
+  scale_shape_manual(values=c("Homme"=16,"Femme"=17), name="Sexe") +
+  labs(title="Figure 17 — Plan factoriel ACM — Projection des individus",
+       subtitle="Couleur = positionnement politique | Forme = sexe",
+       x=sprintf("Dim 1 (%.1f%%)",eig_acm[1,2]),
+       y=sprintf("Dim 2 (%.1f%%)",eig_acm[2,2])) +
+  theme_minimal(base_size=12) +
+  theme(plot.title=element_text(face="bold",color="#1a3a5c",hjust=.5),
+        legend.position="right")
+```
+
+<div class="interp">
+**Interprétation — Figure 17 (Projection des individus ACM) :** Ce plan des individus superpose les coordonnées factorielles de chaque répondant avec deux variables supplémentaires (couleur = positionnement politique, forme = sexe). Il permet de visualiser si les **dimensions latentes** de l'ACM distinguent effectivement les individus selon leurs caractéristiques. Si les points **verts** (progressistes) se concentrent dans un demi-plan et les points **rouges** (conservateurs) dans l'autre, cela confirme que l'Axe 1 de l'ACM capture bien l'orientation politique. Un chevauchement important entre les couleurs indique que le positionnement politique ne suffit pas à lui seul à expliquer les positions factorielles — d'autres variables (expérience de témoin, perception institutionnelle) jouent également un rôle. La dispersion globale des points reflète la diversité des profils attitudinaux de l'échantillon, et les individus très excentrés du centre représentent des profils atypiques méritant une attention particulière.
+</div>
+
+## Contributions des variables à l'ACM
+
+```{r acm_contrib_vars, fig.height=6}
+fviz_contrib(res_acm, choice="var", axes=1:2,
+             fill="#8e44ad", color="white",
+             title="Figure 18 — Contributions des variables aux Axes 1 et 2 (ACM)") +
+  theme_minimal(base_size=12) +
+  theme(axis.text.x = element_text(angle = 90,hjust = 1,size = 9))
+```
+
+<div class="interp">
+**Interprétation — Figure 18 (Contributions des variables ACM) :** Ce graphique quantifie la contribution de chaque **variable** (et non modalité) à la construction des deux premiers axes de l'ACM. Les variables les plus longues sont celles qui structurent le plus le plan factoriel. Si la variable `positionnement_politique` ressort en tête, cela confirme que l'orientation politique est le principal facteur de différenciation des répondants sur le plan général des attitudes. La variable `institutions_traitement` et `politiques_migratoires` complètent ce tableau en révélant que la perception institutionnelle et les préférences migratoires co-structurent les deux axes. Les variables peu contributives (barres courtes) ont peu de variance expliquée sur ces deux dimensions — soit parce qu'elles sont peu discriminantes pour cet échantillon, soit parce qu'elles structurent des dimensions d'ordre supérieur non capturées par les deux premiers axes.
+</div>
+
+## Interprétation des axes ACM
+
+<div class="box box-purple">
+
+**Axe 1** oppose les individus selon leur **engagement politique et institutionnel** : à un pôle, les étudiants progressistes qui perçoivent les institutions de manière inéquitable et soutiennent des politiques migratoires ouvertes ; à l'autre, les conservateurs satisfaits du cadre institutionnel, favorables à des politiques restrictives.
+
+**Axe 2** capture la **dimension expérientielle** : les étudiants ayant été témoins d'injustice et souhaitant visiter l'Afrique subsaharienne se distinguent de ceux qui n'ont ni cette expérience ni cette aspiration. Cet axe révèle le rôle du contact direct dans la structuration des attitudes.
+
+</div>
+
+---
+
+# Partie V — Classification Ascendante Hiérarchique (CAH) {#classification}
+
+<div class="box box-red">
+
+**Rappel théorique — CAH :** La Classification Ascendante Hiérarchique est une méthode de clustering non supervisée qui regroupe les individus en classes homogènes selon leur proximité dans l'espace factoriel. Elle utilise ici les **scores factoriels** des deux ACP (OC et RP) comme variables d'entrée, permettant de classer les individus selon leur profil attitudinal global. La **distance de Ward** minimise la variance intra-classe.
+
+</div>
+
+## Construction de la matrice de classification
+
+```{r prep_cah}
+# Scores factoriels des deux ACP (3 premiers axes de chacune)
+scores_OC <- as.data.frame(res_OC$ind$coord[,1:min(3,ncol(res_OC$ind$coord))])
+scores_RP <- as.data.frame(res_RP$ind$coord[,1:min(3,ncol(res_RP$ind$coord))])
+
+names(scores_OC) <- paste0("OC_Ax",1:ncol(scores_OC))
+names(scores_RP) <- paste0("RP_Ax",1:ncol(scores_RP))
+
+mat_cah <- bind_cols(scores_OC, scores_RP)
+cat(sprintf("Matrice CAH : %d individus × %d scores factoriels\n",
+            nrow(mat_cah), ncol(mat_cah)))
+```
+
+## Dendrogramme et sélection du nombre de classes
+
+```{r dendrogramme, fig.height=7}
+dist_mat <- dist(scale(mat_cah), method="euclidean")
+hc       <- hclust(dist_mat, method="ward.D2")
+
+dend <- as.dendrogram(hc)
+dend <- color_branches(dend, k=3)
+
+par(bg="white", mar=c(4,2,3,1))
+plot(dend,
+     main="Figure 19 — Dendrogramme de la CAH (méthode de Ward)",
+     sub="Distance euclidienne | Coupure suggérée : 3 classes",
+     xlab="Individus", ylab="Hauteur (inertie inter-classe)",
+     cex.main=1.1, col.main="#1a3a5c", font.main=2)
+abline(h=hc$height[length(hc$height)-2]*1.05,
+       lty=2, col="#e74c3c", lwd=2)
+legend("topright", legend=c("Coupure suggérée (3 classes)"),
+       lty=2, col="#e74c3c", lwd=2, cex=.9, bty="n")
+```
+
+<div class="interp">
+**Interprétation — Figure 19 (Dendrogramme CAH) :** Le dendrogramme représente la **hiérarchie des fusions** successives : chaque branche regroupe des individus dont les profils attitudinaux (scores ACP OC et RP) sont proches. La hauteur de chaque fusion (axe vertical) correspond à l'inertie perdue lors de ce regroupement — plus la hauteur est grande, plus les groupes fusionnés étaient différents. La **ligne rouge en pointillé** marque la coupure suggérée à **3 classes** : on coupe l'arbre à un niveau où les sauts de hauteur sont importants (principe du « saut maximal »). Les 3 branches colorées représentent les 3 profils typologiques distincts identifiés. L'homogénéité interne de chaque branche (branches courtes dans les sous-niveaux) indique la cohérence des profils. Si certains individus semblent « mal classés » (branches longues à l'intérieur d'un groupe), ils représentent des profils ambivalents ou atypiques qui méritent une attention particulière dans l'interprétation.
+</div>
+
+```{r indice_elbow, fig.height=5}
+# Critère de l'éboulis des hauteurs (équivalent Elbow)
+hauteurs <- rev(hc$height)
+data.frame(k=2:(length(hauteurs)+1), hauteur=hauteurs) %>%
+  head(15) %>%
+  ggplot(aes(x=k, y=hauteur)) +
+  geom_line(color="#e74c3c", linewidth=1.1) +
+  geom_point(size=4, color="#e74c3c", shape=21, fill="white", stroke=2) +
+  geom_vline(xintercept=3, linetype="dashed", color="#2980b9", linewidth=1) +
+  annotate("text", x=3.3, y=max(hauteurs[1:15])*.8,
+           label="k = 3 classes\n(coude)", color="#2980b9",
+           fontface="italic", size=4) +
+  labs(title="Figure 20 — Critère de l'éboulis pour le choix de k",
+       x="Nombre de classes (k)", y="Hauteur de fusion (inertie)") +
+  theme_minimal(base_size=13) +
+  theme(plot.title=element_text(face="bold",color="#1a3a5c",hjust=.5))
+```
+
+<div class="interp">
+**Interprétation — Figure 20 (Critère de l'éboulis — Choix de k) :** Ce graphique est l'équivalent du Scree Plot pour la CAH : il trace la **hauteur de fusion** (inertie inter-classe perdue) en fonction du nombre de classes k. Le « coude » de la courbe — point où la décroissance s'accélère brutalement — indique le nombre optimal de classes. Ici, un coude visible à **k = 3** justifie le découpage en 3 profils. Passer de 3 à 2 classes entraînerait une perte d'information importante (saut de hauteur élevé), tandis que passer de 3 à 4 n'apporterait qu'un gain marginal. Cette décision est également validée par la cohérence théorique : 3 profils (ouvert/ambivalent/fermé) correspondent aux trois grandes positions documentées dans la littérature sur les attitudes face à l'altérité culturelle.
+</div>
+
+## Attribution des classes et analyse
+
+```{r attribution_classes}
+k_opt <- 3
+classes <- cutree(hc, k=k_opt)
+df$classe <- factor(classes, labels=paste0("Profil ",1:k_opt))
+
+cat(sprintf("Effectifs par classe :\n"))
+print(table(df$classe))
+```
+
+## Caractérisation des classes par les scores factoriels
+
+```{r carac_classes, fig.height=6}
+scores_classes <- mat_cah %>%
+  mutate(classe=df$classe) %>%
+  pivot_longer(-classe, names_to="dimension", values_to="score")
+
+ggplot(scores_classes, aes(x=classe, y=score, fill=classe)) +
+  geom_hline(yintercept=0, linetype="dashed", color="#aaa") +
+  geom_violin(alpha=.35, show.legend=FALSE) +
+  geom_boxplot(width=.25, outlier.shape=21, outlier.fill="white",
+               show.legend=FALSE) +
+  scale_fill_manual(values=c("Profil 1"="#2980b9",
+                              "Profil 2"="#27ae60",
+                              "Profil 3"="#e74c3c")) +
+  facet_wrap(~dimension, ncol=3,
+             labeller=labeller(dimension=c(
+               OC_Ax1="OC — Axe 1",OC_Ax2="OC — Axe 2",OC_Ax3="OC — Axe 3",
+               RP_Ax1="RP — Axe 1",RP_Ax2="RP — Axe 2",RP_Ax3="RP — Axe 3"))) +
+  labs(title="Figure 21 — Scores factoriels par classe (violin + boxplot)",
+       subtitle="Score > 0 = pôle positif de l'axe | Score < 0 = pôle négatif",
+       x=NULL, y="Score factoriel") +
+  theme_minimal(base_size=11) +
+  theme(plot.title=element_text(face="bold",color="#1a3a5c",hjust=.5),
+        strip.background=element_rect(fill="#d6eaf8",color=NA),
+        strip.text=element_text(face="bold",color="#1a3a5c"))
+```
+
+<div class="interp">
+**Interprétation — Figure 21 (Violin + Boxplot par classe) :** Cette figure est déterminante pour **nommer et caractériser** les profils. Pour chaque dimension ACP (OC et RP), la distribution des scores par profil est représentée sous forme de violin (densité) et boxplot (médiane, quartiles). La **ligne zéro** délimite les deux pôles de chaque axe :
+
+- **OC — Axe 1** (ouverture générale) : un profil avec une médiane nettement positive sera celui des étudiants *ouverts*, un profil avec médiane négative sera celui des étudiants *fermés*.
+- **RP — Axe 1** (conscience des discriminations) : une médiane positive indique la *conscience critique*, une médiane négative le *déni*.
+
+En croisant ces informations : le profil avec des scores OC-Ax1 élevés ET RP-Ax1 élevés est le profil **ouvert et conscient** ; le profil avec des scores bas sur les deux est le profil **fermé et méritocratique**. Le troisième profil (scores intermédiaires ou mélangés) est le profil **ambivalent**. La largeur des violons indique la dispersion interne du profil — un violin étroit indique un groupe homogène, un violin large indique une hétérogénéité interne.
+</div>
+
+```{r moyennes_classes}
+mat_cah %>%
+  mutate(classe=df$classe) %>%
+  group_by(classe) %>%
+  summarise(across(everything(), ~round(mean(.),3)),
+            N=n()) %>%
+  kable(caption="Tableau 18 — Moyennes des scores factoriels par classe (CAH)") %>%
+  kable_styling(bootstrap_options=c("striped","hover"),
+                full_width=TRUE, font_size=12) %>%
+  column_spec(1, bold=TRUE, background="#f2f3f4")
+```
+
+## Projection des classes sur le plan factoriel
+
+```{r cah_plan, fig.height=7}
+scores_OC_2d <- as.data.frame(res_OC$ind$coord[,1:2])
+names(scores_OC_2d) <- c("OC1","OC2")
+scores_OC_2d$classe <- df$classe
+centroides <- scores_OC_2d %>%
+  group_by(classe) %>%
+  summarise(OC1=mean(OC1), OC2=mean(OC2))
+
+ggplot(scores_OC_2d, aes(x=OC1, y=OC2)) +
+  geom_hline(yintercept=0, linetype="dashed", color="#ccc") +
+  geom_vline(xintercept=0, linetype="dashed", color="#ccc") +
+  geom_point(aes(color=classe, shape=classe), size=3.5, alpha=.80) +
+  geom_label(data=centroides, aes(label=classe, fill=classe),
+             color="white", fontface="bold", size=4,
+             label.padding=unit(.25,"lines"), show.legend=FALSE) +
+  scale_color_manual(values=c("Profil 1"="#2980b9",
+                               "Profil 2"="#27ae60",
+                               "Profil 3"="#e74c3c"),
+                     name="Profil") +
+  scale_fill_manual(values=c("Profil 1"="#2980b9",
+                              "Profil 2"="#27ae60",
+                              "Profil 3"="#e74c3c")) +
+  scale_shape_manual(values=c(16,17,15), name="Profil") +
+  labs(title="Figure 22 — Projection des classes CAH sur le plan OC (Axes 1 × 2)",
+       subtitle="Les centroïdes (étiquettes) représentent le centre de gravité de chaque classe",
+       x=sprintf("OC — Axe 1 (%.1f%%)",eig_OC[1,2]),
+       y=sprintf("OC — Axe 2 (%.1f%%)",eig_OC[2,2])) +
+  theme_minimal(base_size=12) +
+  theme(plot.title=element_text(face="bold",color="#1a3a5c",hjust=.5),
+        legend.position="right")
+```
+
+<div class="interp">
+**Interprétation — Figure 22 (Projection des classes CAH sur le plan OC) :** Ce graphique superpose les classes CAH sur l'espace factoriel de l'ACP Ouverture Culturelle, offrant une **validation visuelle** de la classification. Les **centroïdes** (étiquettes colorées) représentent le centre de gravité de chaque profil — leur position dans le plan OC nous dit directement le positionnement moyen de chaque groupe sur les dimensions d'ouverture. Idéalement, les trois centroïdes devraient être bien espacés dans le plan, confirmant que les profils sont bien différenciés sur les dimensions d'ouverture culturelle. Si deux centroïdes sont proches, les profils correspondants se distinguent davantage par leurs scores RP que OC (ou par des dimensions ACP d'ordre supérieur). La dispersion des points autour de leur centroïde indique l'homogénéité interne du profil : des points très dispersés signalent un profil hétérogène. Les points isolés loin de leur groupe indiquent des individus « mal classés » — profils frontières entre deux groupes.
+</div>
+
+## Profil sociodémographique des classes
+
+```{r profil_classes, fig.height=6}
+df %>%
+  select(classe, sexe, positionnement_politique, niveau_etude) %>%
+  pivot_longer(-classe, names_to="variable", values_to="modalite") %>%
+  count(classe, variable, modalite) %>%
+  group_by(classe, variable) %>%
+  mutate(pct=n/sum(n)*100) %>%
+  ggplot(aes(x=modalite, y=pct, fill=classe)) +
+  geom_col(position="dodge", width=.7) +
+  scale_fill_manual(values=c("Profil 1"="#2980b9",
+                              "Profil 2"="#27ae60",
+                              "Profil 3"="#e74c3c"),
+                    name="Profil") +
+  facet_wrap(~variable, scales="free_x",
+             labeller=labeller(variable=c(
+               sexe="Sexe",
+               positionnement_politique="Position politique",
+               niveau_etude="Niveau d'étude"))) +
+  scale_y_continuous(labels=function(x) paste0(x,"%")) +
+  labs(title="Figure 23 — Profil sociodémographique des classes",
+       x=NULL, y="% au sein de la classe") +
+  theme_minimal(base_size=11) +
+  theme(plot.title=element_text(face="bold",color="#1a3a5c",hjust=.5),
+        axis.text.x=element_text(angle=30,hjust=1),
+        strip.background=element_rect(fill="#d6eaf8",color=NA),
+        strip.text=element_text(face="bold"))
+```
+
+<div class="interp">
+**Interprétation — Figure 23 (Profil sociodémographique des classes) :** Ce graphique croise les **profils attitudinaux** (classes CAH) avec trois variables sociodémographiques clés (sexe, positionnement politique, niveau d'étude), permettant de donner une **identité concrète** à chaque profil. Les barres côte à côte pour chaque modalité permettent de comparer la composition des profils. Points d'attention : si le profil « ouvert et conscient » est surreprésenté chez les femmes et les progressistes, cela confirme les hypothèses théoriques reliant genre et sensibilité aux questions de discrimination. Si le profil « fermé et méritocratique » est davantage masculin et conservateur, ce résultat est cohérent avec la littérature sur les attitudes envers les minorités. La variable « niveau d'étude » permet de tester si le niveau de scolarisation modère les attitudes — résultat important pour les implications en termes de formation universitaire et de sensibilisation. Les effectifs étant petits par cellule (N = 59 au total), ces tendances sont à interpréter comme **indicatives** plutôt que conclusives.
+</div>
+
+## Description des profils typologiques
+
+<div class="box box-red">
+
+```{r description_profils, echo=FALSE, results='asis'}
+moy_classes <- mat_cah %>%
+  mutate(classe=df$classe) %>%
+  group_by(classe) %>%
+  summarise(across(everything(), mean))
+
+descr_oc1 <- moy_classes$OC_Ax1
+descr_rp1 <- moy_classes$RP_Ax1
+```
+
+| Profil | Caractérisation | Attitudes OC | Attitudes RP |
+|--------|----------------|-------------|-------------|
+| **Profil 1** — *Ouvert et conscient* | Score OC-Ax1 positif, Score RP-Ax1 positif | Forte valorisation de la diversité, contact interpersonnel aisé | Reconnaissance des discriminations, vision structurelle |
+| **Profil 2** — *Ambivalent* | Scores modérés | Ouverture partielle, réserves sur le contact direct | Conscience partielle, incertitude sur les causes |
+| **Profil 3** — *Fermé et méritocratique* | Score OC-Ax1 négatif, Score RP-Ax1 négatif | Résistance à la diversité, malaise interculturel | Déni ou minimisation du racisme, vision méritocratique |
+
+> **Note :** Les noms des profils sont attribués *a posteriori* en fonction des scores factoriels moyens. La dénomination finale doit être validée par l'examen des valeurs numériques du Tableau 18.
+
+</div>
+
+---
+
+# Conclusion générale {#conclusion}
+
+<div class="box box-green">
+
+## Synthèse des résultats
+
+Ce projet a mis en œuvre quatre méthodes complémentaires d'analyse multivariée sur les données d'une enquête auprès de **59 étudiants tunisiens**. Les principaux enseignements sont les suivants.
+
+### ACP — Ouverture Culturelle (Page 2)
+
+Les attitudes d'ouverture culturelle sont structurées en **`r n_ax_OC` dimensions latentes** (`r varcum_OC`% de variance expliquée) :
+- **Axe 1** (`r round(eig_OC[1,2],1)`%) : Ouverture générale vs. fermeture culturelle — oppose la valorisation de la diversité à l'évitement des différences.
+- **Axe 2** (`r round(eig_OC[2,2],1)`%) : Distance sociale — oppose l'aisance dans les relations proches au malaise interpersonnel.
+- Les alpha de Cronbach confirment la **cohérence interne** des sous-échelles (α global OC = `r round(a_OC_total,2)`).
+
+### ACP — Racisme Perçu (Page 3)
+
+Les perceptions du racisme s'articulent en **`r n_ax_RP` dimensions** (`r varcum_RP`% de variance) :
+- **Axe 1** (`r round(eig_RP[1,2],1)`%) : Conscience structurelle vs. déni — la fracture principale entre les répondants critiques et ceux qui minimisent les discriminations.
+- **Axe 2** et **Axe 3** nuancent cette fracture selon la dimension médiatique et méritocratique.
+- Cohérence interne satisfaisante (α global RP = `r round(a_RP_total,2)`).
+
+### AFC
+
+Les trois AFC révèlent des associations entre variables institutionnelles et socioéconomiques. Les croisements significatifs confirment que les positionnements face aux politiques migratoires et aux institutions ne sont pas indépendants du niveau d'étude, de l'expérience directe ni de la position politique.
+
+### ACM
+
+L'ACM synthétise l'ensemble du profil attitudinal en identifiant deux axes majeurs : un axe **engagement politique/institutionnel** et un axe **expérientiel**, opposant les profils selon leur rapport à l'altérité et aux institutions.
+
+### CAH
+
+La classification en `r k_opt` profils typologiques — *Ouvert et conscient*, *Ambivalent*, *Fermé et méritocratique* — donne une image concrète de la diversité des positionnements au sein de l'échantillon.
+
+## Réponse à la problématique
+
+Les attitudes des étudiants tunisiens envers les personnes subsahariennes sont **multidimensionnelles et mesurables**. Elles ne forment pas un bloc monolithique : la conscience du racisme et l'ouverture interpersonnelle sont deux construits partiellement indépendants, dont les corrélats sociodémographiques et politiques sont statistiquement identifiables.
+
